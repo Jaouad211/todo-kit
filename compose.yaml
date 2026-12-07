@@ -1,0 +1,105 @@
+# =============================================================================
+# compose.yaml maître - stack Todo "production-like"
+#   proxy (nginx) --front--> api (node) --back(internal)--> db (postgres), redis
+# Les images sont référencées par DIGEST (fichier releases/<version>.env
+# généré par scripts/build.sh). Jamais de "latest".
+# Lancement : ./scripts/deploy.sh <version>   (voir README)
+# =============================================================================
+name: todo
+
+x-hardening: &hardening
+  init: true                              # tini en PID 1 : relaie les signaux, récolte les zombies
+  read_only: true                         # FS racine en lecture seule
+  cap_drop: [ALL]                         # aucune capability Linux
+  security_opt: [no-new-privileges:true]  # pas d'escalade via setuid
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }   # rotation : le disque ne se remplit pas
+
+services:
+  proxy:
+    <<: *hardening
+    image: ${PROXY_IMAGE:?PROXY_IMAGE manquant - lancer scripts/deploy.sh}
+    ports:
+      - "${HTTP_PORT:-8080}:8080"         # SEUL port publié de toute la stack
+    tmpfs: [/tmp:size=16m]
+    networks: [front]
+    depends_on:
+      api: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 64M, pids: 100 }
+
+  api:
+    <<: *hardening
+    image: ${API_IMAGE:?API_IMAGE manquant - lancer scripts/deploy.sh}
+    environment:
+      DB_HOST: db
+      DB_NAME: ${POSTGRES_DB:-todo}
+      DB_USER: ${POSTGRES_USER:-todo}
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      REDIS_URL: redis://redis:6379
+      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+      CACHE_TTL_SECONDS: ${CACHE_TTL_SECONDS:-30}
+    secrets: [db_password, redis_password]
+    tmpfs: [/tmp:size=16m]
+    networks: [front, back]               # seule passerelle entre les 2 réseaux
+    depends_on:
+      db:    { condition: service_healthy }
+      redis: { condition: service_healthy }
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 256M, pids: 200 }
+
+  db:
+    <<: *hardening
+    image: ${DB_IMAGE:?DB_IMAGE manquant - lancer scripts/deploy.sh}
+    user: "70:70"                         # postgres (alpine) : pas de root puis gosu
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-todo}
+      POSTGRES_USER: ${POSTGRES_USER:-todo}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      PGDATA: /var/lib/postgresql/data/pgdata
+    secrets: [db_password]
+    volumes:
+      - db_data:/var/lib/postgresql/data  # volume NOMMÉ : survit aux redéploiements
+    tmpfs:
+      - /tmp:size=32m
+      - /var/run/postgresql:size=1m,uid=70,gid=70
+    shm_size: 128m
+    stop_grace_period: 30s                # laisse Postgres faire un checkpoint propre
+    networks: [back]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M, pids: 200 }
+
+  redis:
+    <<: *hardening
+    image: ${REDIS_IMAGE:?REDIS_IMAGE manquant - lancer scripts/deploy.sh}
+    # Entrypoint de l'image : lit le secret et passe le mot de passe par stdin
+    # (invisible dans `ps`). Cache pur : pas de persistance, éviction LRU.
+    environment:
+      REDIS_PASSWORD_FILE: /run/secrets/redis_password
+    secrets: [redis_password]
+    tmpfs:
+      - /data:size=8m,uid=999
+      - /tmp:size=1m
+    networks: [back]
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 64M, pids: 50 }
+
+networks:
+  front: {}
+  back:
+    internal: true                        # aucun accès Internet, rien de publié
+
+volumes:
+  db_data: {}
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt       # gitignoré, généré par scripts/init-secrets.sh
+  redis_password:
+    file: ./secrets/redis_password.txt

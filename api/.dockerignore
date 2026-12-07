@@ -1,0 +1,11 @@
+# Contexte de build minimal : plus rapide, cache plus stable, pas de fuite.
+node_modules
+npm-debug.log*
+.git
+.env
+.env.*
+**/*.md
+Dockerfile
+.dockerignore
+coverage
+.vscode

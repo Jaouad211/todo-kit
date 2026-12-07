@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Todo</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <h1>Todo</h1>
+    <form id="add">
+      <input id="title" maxlength="200" placeholder="Nouvelle tâche…" required autocomplete="off">
+      <button>Ajouter</button>
+    </form>
+    <p id="status" role="status"></p>
+    <p id="remaining"></p>
+    <ul id="list"></ul>
+    <footer>version <span id="version">?</span></footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+# =============================================================================
+# Surcharge DÉVELOPPEMENT uniquement (jamais en prod) :
+#   - build local des images (tag "dev", jamais poussé)
+#   - bind mount du code API + rechargement à chaud (node --watch)
+#   - DB exposée sur 127.0.0.1:5432 pour un client SQL
+# Usage :
+#   docker compose --env-file .env --env-file dev.env -f compose.yaml -f compose.dev.yaml up -d --build
+# Fichier volontairement NON nommé compose.override.yaml : sinon il serait chargé
+# automatiquement et pourrait se retrouver actif "par erreur" en démo/prod.
+# =============================================================================
+services:
+  api:
+    build: { context: ./api, target: runtime }
+    command: ["node", "--watch", "src/server.js"]
+    volumes:
+      - ./api/src:/app/src:ro             # bind mount : DEV uniquement
+    environment:
+      CACHE_TTL_SECONDS: "5"
+  proxy:
+    build: { context: ./proxy, target: runtime }
+  db:
+    build: { context: ./db, target: runtime }
+    networks: [back, dev]
+    ports: ["127.0.0.1:5432:5432"]
+  redis:
+    build: { context: ./redis, target: runtime }
+
+networks:
+  dev: {}                                 # back est internal : un réseau non-internal est requis pour publier un port

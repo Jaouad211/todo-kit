@@ -1,0 +1,10 @@
+# Secrets et config locale : JAMAIS dans git
+secrets/*
+!secrets/.gitkeep
+.env
+.release.env
+# Artefacts générés
+backups/*
+!backups/.gitkeep
+reports/
+node_modules/
